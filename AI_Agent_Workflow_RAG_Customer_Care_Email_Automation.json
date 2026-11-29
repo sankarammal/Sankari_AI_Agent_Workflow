@@ -1,0 +1,469 @@
+{
+  "name": "AC RAG Customer Care Email Automation (Upload Form) Airline only n8n 24 oct",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Upload Knowledge Base",
+        "formDescription": "Upload the customer care document (PDF, TXT, DOCX or CSV). It will be split into chunks, embedded and stored. Re-uploading replaces the previous knowledge base.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Documnet",
+              "fieldType": "file",
+              "multipleFiles": false,
+              "acceptFileTypes": ".pdf,.txt,.docx,.csv",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "20573142-2c7f-4b8b-9629-ecf8e0b8cae2",
+      "name": "On form submission",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        -1616,
+        -400
+      ],
+      "webhookId": "207ee1fd-e1dd-44e7-bdd7-a3d07230d647"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Takes the uploaded file (whatever the form field is named) and exposes it as binary property 'data'\nconst out = [];\nfor (const item of $input.all()) {\n const keys = Object.keys(item.binary || {});\n if (!keys.length) throw new Error('No file was uploaded. Please attach a document in the form.');\n const file = item.binary[keys[0]];\n out.push({ json: { fileName: file.fileName, mimeType: file.mimeType }, binary: { data: file } });\n}\nreturn out;"
+      },
+      "id": "39dae72d-428f-4b4d-9c25-b0cc7baec9df",
+      "name": "Code in JavaScript",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1344,
+        -400
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "memoryKey": {
+          "__rl": true,
+          "value": "vector_store_key",
+          "mode": "id"
+        },
+        "clearStore": true
+      },
+      "id": "70b5e353-cd79-401a-824f-74dd8b0f8b25",
+      "name": "Simple Vector Store",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory",
+      "typeVersion": 1.3,
+      "position": [
+        -1120,
+        -400
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "641ed3e6-da23-4814-8f00-4508af1a6a8b",
+      "name": "Embeddings OpenAI",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        -1344,
+        -128
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": null,
+          "name": "",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "parameters": {
+        "dataType": "binary",
+        "textSplittingMode": "custom",
+        "options": {}
+      },
+      "id": "657dfb7d-fa86-4b7e-a2b2-39b6f0f09058",
+      "name": "Default Data Loader",
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        -1056,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "chunkOverlap": 150,
+        "options": {}
+      },
+      "id": "5b9c8096-a233-4199-9431-f8c7a854c230",
+      "name": "Recursive Character Text Splitter",
+      "type": "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter",
+      "typeVersion": 1,
+      "position": [
+        -976,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {
+          "readStatus": "unread"
+        },
+        "options": {}
+      },
+      "id": "91fa8412-237d-4bfb-815a-fbd99771e40a",
+      "name": "Gmail Trigger",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -624,
+        -416
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "fVmsKjC24i2isNdm",
+          "name": "Gmail account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "inputText": "=Subject: {{ $json.subject }}\n\n{{ $json.text }}",
+        "categories": {
+          "categories": [
+            {
+              "category": "Customer Care",
+              "description": "Customer questions or requests about flights: booking, cancellation, refund, rescheduling or postponing, baggage, seating, loyalty programme, special assistance, pet travel, insurance, travel documents."
+            },
+            {
+              "category": "Other",
+              "description": "Internal emails, spam, newsletters, marketing, or anything not a customer care request."
+            }
+          ]
+        },
+        "options": {
+          "fallback": "other"
+        }
+      },
+      "id": "1fae930a-16a6-431a-b0fb-23bd14a9fc5b",
+      "name": "Text Classifier",
+      "type": "@n8n/n8n-nodes-langchain.textClassifier",
+      "typeVersion": 1.1,
+      "position": [
+        -384,
+        -432
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "claude-sonnet-5",
+          "cachedResultName": "Claude Sonnet 5"
+        },
+        "options": {}
+      },
+      "id": "d603bc6a-f365-4112-926d-b236b2faa2ab",
+      "name": "Anthropic Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.6,
+      "position": [
+        -480,
+        -176
+      ],
+      "credentials": {
+        "anthropicApi": {
+          "id": null,
+          "name": "",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Customer email received:\n\nFrom: {{ $('Gmail Trigger').item.json.from.value[0].name }}\nSubject: {{ $('Gmail Trigger').item.json.subject }}\n\n{{ $('Gmail Trigger').item.json.text }}",
+        "options": {
+          "systemMessage": "You are a professional, polite customer care executive for ARK Airlines.\n\nRules:\n1. ALWAYS call the knowledge base search tool (Simple Vector Store1) first and answer ONLY from the retrieved information. Never use your own general knowledge about airlines.\n2. If the knowledge base does not contain the answer, say you will escalate to a senior agent. Never guess.\n3. If details are needed (booking reference, flight date, destination), politely ask for them.\n4. Write a complete email reply: greeting, clear answer or next steps, polite closing.\n5. Sign off as: 'ARK Airlines Customer Care Team'.\n6. Plain text only. No markdown."
+        }
+      },
+      "id": "909dd934-5488-4b2a-9b32-70839298b622",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        192,
+        -448
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "claude-sonnet-5",
+          "cachedResultName": "Claude Sonnet 5"
+        },
+        "options": {}
+      },
+      "id": "736b651c-eae5-46e6-bbb4-0c4d0e925532",
+      "name": "Anthropic Chat Model1",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.6,
+      "position": [
+        240,
+        -160
+      ],
+      "credentials": {
+        "anthropicApi": {
+          "id": null,
+          "name": "",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolDescription": "Search the airline's official customer care documentation (cancellations, refunds, rescheduling, baggage, seating, loyalty, special assistance, pet travel, insurance). Use this for every customer question.",
+        "memoryKey": {
+          "__rl": true,
+          "mode": "list",
+          "value": "vector_store_key"
+        }
+      },
+      "id": "53c66022-09ef-4158-ba97-fcad80daec2a",
+      "name": "Simple Vector Store1",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory",
+      "typeVersion": 1.3,
+      "position": [
+        384,
+        -112
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "f5ea38b1-760b-435b-8b4e-c3a3f1eb147c",
+      "name": "Embeddings OpenAI1",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        528,
+        96
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": null,
+          "name": "",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "reply",
+        "messageId": "={{ $('Gmail Trigger').item.json.id }}",
+        "emailType": "text",
+        "message": "={{ $json.output }}",
+        "options": {}
+      },
+      "id": "68c0fd59-5584-4deb-9c27-ed51f9b6645a",
+      "name": "Reply to a message",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        560,
+        -448
+      ],
+      "webhookId": "dc554f91-63cd-4b4f-a913-0bc828235cef",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "3GflnQGZdUrLU6pW",
+          "name": "Growthvillage"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "e48a94e6-9167-4821-9684-e6d144e2e43a",
+      "name": "No Operation, do nothing",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -176
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Simple Vector Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings OpenAI": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Simple Vector Store",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Default Data Loader": {
+      "ai_document": [
+        [
+          {
+            "node": "Simple Vector Store",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recursive Character Text Splitter": {
+      "ai_textSplitter": [
+        [
+          {
+            "node": "Default Data Loader",
+            "type": "ai_textSplitter",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail Trigger": {
+      "main": [
+        [
+          {
+            "node": "Text Classifier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Text Classifier": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          },
+          [
+            {
+              "node": "No Operation, do nothing",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      ]
+    },
+    "Anthropic Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Text Classifier",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Reply to a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anthropic Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Vector Store1": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings OpenAI1": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Simple Vector Store1",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "0a21b3e8-37ba-429e-b941-392416357bfc",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "edaa583a4f94acb0b08be9d9272f4ca413d789a96236dee4e2cd6d3fb71c521e"
+  },
+  "nodeGroups": [],
+  "id": "d9ddcIygVVfqkgB0",
+  "tags": []
+}
